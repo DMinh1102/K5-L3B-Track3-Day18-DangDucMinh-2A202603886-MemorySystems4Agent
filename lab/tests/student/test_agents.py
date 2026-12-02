@@ -1,40 +1,106 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 from agent_advanced import AdvancedAgent
 from agent_baseline import BaselineAgent
 from config import load_config
+from memory_store import CompactMemoryManager, UserProfileStore
 
 
 def make_config(tmp_path: Path):
-    """TODO CP5: build an isolated config for tests."""
+    """Build an isolated config pointing `state_dir` into `tmp_path`."""
 
-    # Hint:
-    # - point `state_dir` into tmp_path
-    # - reduce compact threshold so compaction happens quickly in tests
-    raise NotImplementedError
+    root = Path(__file__).resolve().parents[3]
+    base = load_config(root)
+    return replace(
+        base,
+        state_dir=tmp_path / "state",
+        compact_threshold_tokens=120,
+        compact_keep_messages=2,
+    )
 
 
 def test_user_markdown_read_write_edit(tmp_path: Path) -> None:
-    """TODO CP5: verify `User.md` can be created, updated, and edited."""
+    """Verify `User.md` can be created, updated, edited once, and isolated per user."""
 
-    raise NotImplementedError
+    store = UserProfileStore(tmp_path / "profiles")
+    assert store.read_text("alice") == ""
+    assert store.file_size("alice") == 0
+
+    path = store.write_text("alice", "# Profile\n- location: Hà Nội và Hà Nội\n")
+    store.write_text("bob", "# Profile\n- location: Cần Thơ\n")
+    assert path == store.path_for("alice")
+    assert store.file_size("alice") > 0
+
+    # Replace exactly one occurrence
+    assert store.edit_text("alice", "Hà Nội", "Huế") is True
+    assert store.read_text("alice") == "# Profile\n- location: Huế và Hà Nội\n"
+    assert store.edit_text("alice", "Đà Lạt", "Vinh") is False
+
+    # User isolation
+    assert "Cần Thơ" in store.read_text("bob")
+    assert "Huế" not in store.read_text("bob")
 
 
 def test_compact_trigger(tmp_path: Path) -> None:
-    """TODO CP5: verify long threads trigger compaction."""
+    """Verify long threads trigger compaction while preserving recent messages and early facts."""
 
-    raise NotImplementedError
+    manager = CompactMemoryManager(threshold_tokens=90, keep_messages=2)
+    manager.append("t1", "user", "Mình tên là Minh Quân.")
+    for i in range(10):
+        manager.append("t1", "user", f"Ngữ cảnh dài kiểm tra compact số {i}: " + ("chi tiết kỹ thuật " * 8))
+
+    ctx = manager.context("t1")
+    assert manager.compaction_count("t1") >= 2
+    assert ctx["compactions"] == manager.compaction_count("t1")
+    assert len(ctx["messages"]) == 2
+    assert "số 9" in ctx["messages"][-1]["content"]
+    assert "Minh Quân" in ctx["summary"]
+
+    # Unrelated thread remains independent
+    manager.append("t2", "user", "Xin chào")
+    assert manager.compaction_count("t2") == 0
+    assert len(manager.context("t2")["messages"]) == 1
 
 
 def test_cross_session_recall(tmp_path: Path) -> None:
-    """TODO CP5: verify advanced remembers across sessions and baseline does not."""
+    """Verify AdvancedAgent recalls across new threads/instances & corrections while Baseline forgets."""
 
-    raise NotImplementedError
+    cfg = make_config(tmp_path)
+    base = BaselineAgent(cfg, force_offline=True)
+    adv = AdvancedAgent(cfg, force_offline=True)
+
+    base.reply("u1", "thread_1", "Mình tên là Hải Đăng. Mình đang sống ở Đà Nẵng.")
+    assert "hải đăng" in base.reply("u1", "thread_1", "Mình tên gì?")["response"].casefold()
+    assert "hải đăng" not in base.reply("u1", "thread_2", "Mình tên gì?")["response"].casefold()
+    assert base.memory_file_size("u1") == 0
+
+    adv.reply("u1", "thread_1", "Mình tên là Hải Đăng. Mình đang sống ở Đà Nẵng.")
+    adv.reply("u1", "thread_1", "Mình không còn ở Đà Nẵng, giờ mình chuyển sang sống ở Huế.")
+    adv.reply("u1", "thread_1", "Hà Nội chỉ là nơi đi họp, mình không sống ở đó.")
+
+    # Recreate instance from same state_dir and query on a fresh thread
+    adv_restarted = AdvancedAgent(cfg, force_offline=True)
+    ans = adv_restarted.reply("u1", "fresh_thread", "Mình tên gì và hiện tại đang ở đâu?")["response"].casefold()
+    assert "hải đăng" in ans
+    assert "huế" in ans
+    assert "đà nẵng" not in ans
+    assert "hà nội" not in ans
 
 
 def test_compact_reduces_prompt_load_on_long_thread(tmp_path: Path) -> None:
-    """TODO CP5: compare prompt load of baseline vs advanced on a long thread."""
+    """Compare cumulative prompt token load of Baseline vs Advanced on a long thread."""
 
-    raise NotImplementedError
+    cfg = make_config(tmp_path)
+    base = BaselineAgent(cfg, force_offline=True)
+    adv = AdvancedAgent(cfg, force_offline=True)
+
+    for i in range(24):
+        msg = f"Lượt {i}: " + ("Phân tích hệ thống memory cho agent với ngữ cảnh dài. " * 6)
+        base.reply("long_user", "long_thread", msg)
+        adv.reply("long_user", "long_thread", msg)
+
+    assert adv.compaction_count("long_thread") > 0
+    assert 0 < adv.prompt_token_usage("long_thread") < base.prompt_token_usage("long_thread")

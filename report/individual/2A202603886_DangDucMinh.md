@@ -4,7 +4,7 @@
 
 - Họ và tên: Đặng Đức Minh
 - MSSV: 2A202603886
-- Link repo và commit code đã chạy: [điền link/commit]
+- Link repo và commit code đã chạy: https://github.com/DMinh1102/K5-L3B-Track3-Day18-DangDucMinh-2A202603886-MemorySystems4Agent (base commit: `670d02f09a6def8ca7ea6bb5e8c42b8af8f2119b`)
 - Python, hệ điều hành, lệnh cài đặt và chạy:
   - Python 3.13.14 (`.venv`), Windows
   - Cài đặt: `python -m pip install -r lab/config/requirements.txt`
@@ -100,6 +100,6 @@ Log gốc được lưu tại `lab/results/benchmark.txt`.
 
 ## AI, tài liệu tham khảo và khó khăn
 
-- **Công cụ AI & phần hỗ trợ:** [ghi công cụ AI đã dùng, phần gợi ý/triển khai và cách bạn tự kiểm chứng qua test/benchmark].
+- **Công cụ AI & phần hỗ trợ:** Sử dụng Antigravity (Gemini 4 Hydrogen) hỗ trợ đọc hiểu đề bài, gợi ý và triển khai code cho `memory_store.py`, `agent_baseline.py`, `agent_advanced.py`, `benchmark.py`, các test cá nhân (`test_agents.py`, `test_bonus.py`) và cấu hình live mode Gemini; tự kiểm chứng toàn bộ bằng `python lab/tools/check_frozen.py` (`39/39`), `python lab/tools/test_lab.py -q` (`53 passed`), `python lab/src/benchmark.py` (hai lần cho kết quả lặp lại) và đối chiếu offline vs. live trong `lab/results/live-gemini.txt`.
 - **Tài liệu tham khảo:** Tài liệu đề bài (`docs/contracts.md`, `docs/CHECKPOINTS.md`, `docs/RUBRIC.md`, `docs/student_guide.md`).
 - **Khó khăn & quyết định:** Thiết kế bộ trích xuất rule-based tiếng Việt xử lý được đính chính và nhiễu mà không hardcode câu chữ dataset, đồng thời giữ `summary` sau nhiều lần compact luôn ngắn hơn lịch sử gốc nhưng không làm rơi fact sớm.
